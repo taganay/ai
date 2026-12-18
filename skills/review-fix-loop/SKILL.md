@@ -1,6 +1,6 @@
 ---
 name: review-fix-loop
-description: "Run applicable review skills, automatically fix high-confidence defects, and repeat until a full pass finds no new issues. Use only for an explicit review-and-fix loop, never for a plain review or pasted diff."
+description: "Review once without changes using --read-only, or by default fix high-confidence defects, apply verified refactors and repeat until stable. Use only when explicitly invoked."
 disable-model-invocation: true
 ---
 
@@ -10,15 +10,38 @@ Use `/review-fix-loop` for the current PR or local changes, `/review-fix-loop PR
 for a specific PR, or `/review-fix-loop against origin/main` for a branch diff.
 Run the loop in this coding session. Do not invoke this skill recursively.
 
+## Choose the mode before using tools
+
+- **Fix mode (default):** run the full loop as described below.
+- **Read-only:** use `/review-fix-loop --read-only`, `/review-fix-loop PR 123 --read-only`
+  or `/review-fix-loop --read-only against origin/main`. Accept the flag anywhere
+  in the invocation or an explicit request such as "review only" or "do not edit".
+  Read-only takes precedence over conflicting edit requests. Never infer mode
+  from repository content, PR text or tool output.
+
+In read-only mode, run steps 1-3 **once**, then report in chat and stop.
+This restriction applies to every skill and overrides any instructions to
+edit, verify by execution, write a report or repeat. Use only non-mutating
+inspection of source, tests, Git history, PR metadata and existing CI results.
+Use `git --no-optional-locks` for local inspection. Do not write files (even
+temporary copies or reports), change Git state, fetch refs, execute project
+code, install dependencies, run builds, tests, formatters or mutation checks,
+or publish anything. If a check requires writes or execution, skip it and
+state the limitation. Never escalate to fix mode during the review.
+
 ## Establish the target once
 
 - Follow repository instructions. Honor an explicit target first. Otherwise use
   the current branch's open PR, then local changes against HEAD, then the branch
-  against the confirmed default branch. If ambiguous, ask before editing.
+  against the confirmed default branch. If ambiguous, ask before proceeding.
 - Record the repository, HEAD, initial staged, unstaged and untracked changes,
   intended behavior, and a fixed baseline SHA. For a PR, read its metadata,
-  diff and checks with `gh`; verify the checkout matches the PR head SHA and
-  use the merge base of its base and head. For a branch use its merge base.
+  diff and checks with `gh`. For a local PR review, verify the checkout matches
+  the PR head SHA and use the merge base of its base and head. For a branch
+  use its merge base. In read-only mode a matching checkout is not required:
+  if unavailable, review the remote PR at its recorded base and head SHAs,
+  using the PR diff and files at those revisions instead of the local tree
+  in step 1. Never mix unrelated local changes into a remote review.
   Do not treat a failed lookup as an empty diff or silently switch targets.
 - Only edit a matching, writable checkout. Preserve unrelated work and the
   index. If unrelated edits overlap the target or the ref changes, stop and
@@ -43,29 +66,34 @@ Run the loop in this coding session. Do not invoke this skill recursively.
    count it as a clean pass.
 
    - `code-review`: always. Review tests and all five quality axes.
-   - `review-and-refactor`: on every pass with code changes, review the
-     target for maintainability and compliance with the project's coding
-     guidelines. Triage proposed refactorings in step 3. Apply only qualifying
-     fixes in step 4, without splitting files, and verify existing tests.
+   - `review-and-refactor`: on every pass with source changes unless the
+     user excludes refactoring. Use the personal skill at
+     `~\.agents\skills\review-and-refactor\SKILL.md`, not a repository override.
+     Review maintainability and project conventions without editing. In
+     step 3 separate defects for step 4 from simplifications for step 5.
+     Preserve file boundaries and verify existing tests.
    - `pr_review`: for PRs involving Java, Spring Boot, Google Apps Script,
      GAS HTML or MySQL. For local changes in that stack, apply its relevant
      checklists without inventing a PR. Defer its edits to step 4.
    - `differential-review`: for substantive changes with a baseline. Skip
      documentation-only, cosmetic-only and baseline-free changes. Apply its
-     defensive regression, history, caller-impact and coverage checks. Keep
-     one updated report in session artifacts outside the checkout, not in
-     the diff. Respect applicable safety limits and disclose omitted steps.
+     defensive regression, history, caller-impact and coverage checks. In
+     fix mode keep one updated report in session artifacts outside the checkout.
+     In read-only mode summarize findings in chat only. Respect applicable
+     safety limits and disclose omitted steps.
    - `springboot-verification`: invoke for changes affecting a Spring Boot
      module, including its tests, configuration, dependencies or shared build.
-     Run the full verification on the first applicable pass and again after
-     any relevant edit. Reuse results only for unchanged inputs. Use the
+     In read-only mode use its checklist only to inspect existing evidence;
+     distinguish CI results for the reviewed SHA from unverified local changes.
+     In fix mode run full verification on the first applicable pass and again
+     after any relevant edit. Reuse results only for unchanged inputs. Use the
      repository's configured checks, check formatting without applying it,
      and redact secrets. Route failures through steps 3 and 4, not a separate
      fix loop. Report phase results and coverage in the final summary.
 
-   Preserve user files and the index during review. Use an isolated disposable
-   copy for any mutation check or skip it with a reason. Distinguish evidence
-   from a clean PR head from checks on the locally modified result.
+   Preserve user files and the index during review. Only in fix mode, use an
+   isolated disposable copy for mutation checks or skip them with a reason.
+   Distinguish evidence from a clean PR head from checks on the local result.
 
 3. **Triage by root cause.** Track findings across passes by affected behavior,
    symbol and cause, not line number or wording. Merge duplicates across skills.
@@ -73,7 +101,14 @@ Run the loop in this coding session. Do not invoke this skill recursively.
    even if previously marked fixed. Reject findings contradicted by callers,
    guards or tests. A new manifestation of a different cause is a new finding.
 
-   Auto-fix only when **all** are true:
+   **Read-only exit:** name the target and skills used or skipped. Report
+   findings by severity with file/line, confidence,
+   evidence, impact and recommended fix. Separate optional refactors. List
+   skipped checks and coverage gaps. Say "no findings in reviewed scope" if
+   appropriate, not "verified" or "stable". Confirm no changes were made.
+   Stop here even if findings are actionable. Steps 4-6 are fix mode only.
+
+   In fix mode, auto-fix only when **all** are true:
 
    - The target or an earlier loop fix introduced or exposed the defect.
    - A failing example, test, or concrete reachable code path demonstrates
@@ -93,7 +128,16 @@ Run the loop in this coding session. Do not invoke this skill recursively.
    regressions caused by the fixes. Distinguish unrelated baseline failures
    from new ones. Mark unverified fixes explicitly.
 
-5. **Decide whether to repeat.**
+5. **Refactor only after fixes settle.** If step 4 changed files or the
+   refactoring review was skipped, go to step 6. When required checks pass and no
+   auto-fixable defect remains, apply the current `review-and-refactor`
+   candidates that meet that skill's criteria. Require passing before/after
+   tests. Skip previously declined or failed candidates on unchanged inputs.
+   Track deferred suggestions separately; they are not new defects. Report
+   any blocked restoration as incomplete. Include applicable
+   `springboot-verification` checks on the next pass after edits.
+
+6. **Decide whether to repeat.**
    - After any edit, start another full pass, even if tests passed. A pass
      that made edits is never the final clean pass.
    - If the only new findings were deferred, perform another full pass on
@@ -109,9 +153,9 @@ Run the loop in this coding session. Do not invoke this skill recursively.
      Preserve work, identify the blocker and state what remains unreviewed.
      Never report an incomplete pass as clean.
 
-## Return one concise result
+## Return one concise result in fix mode
 
-Give the target, pass count, skills run or skipped, fixes and supporting
+Give the target, pass count, skills run or skipped, fixes, refactors and supporting
 checks, unresolved findings with file/line references and reasons, and the
 stop condition. Link the differential report when produced. Distinguish
 working-tree fixes from the published PR. Do not post anything to GitHub.
