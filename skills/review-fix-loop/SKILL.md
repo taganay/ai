@@ -42,7 +42,7 @@ Run the loop in this coding session. Do not invoke this skill recursively.
    If an applicable skill is unavailable or incomplete, report the gap; never
    count it as a clean pass.
 
-   - `code-review-and-quality`: always. Review tests and all five quality axes.
+   - `code-review`: always. Review tests and all five quality axes.
    - `review-and-refactor`: on every pass with code changes, review the
      target for maintainability and compliance with the project's coding
      guidelines. Triage proposed refactorings in step 3. Apply only qualifying
