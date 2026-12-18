@@ -43,6 +43,10 @@ Run the loop in this coding session. Do not invoke this skill recursively.
    count it as a clean pass.
 
    - `code-review-and-quality`: always. Review tests and all five quality axes.
+   - `review-and-refactor`: on every pass with code changes, review the
+     target for maintainability and compliance with the project's coding
+     guidelines. Triage proposed refactorings in step 3. Apply only qualifying
+     fixes in step 4, without splitting files, and verify existing tests.
    - `pr_review`: for PRs involving Java, Spring Boot, Google Apps Script,
      GAS HTML or MySQL. For local changes in that stack, apply its relevant
      checklists without inventing a PR. Defer its edits to step 4.
