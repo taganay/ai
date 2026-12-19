@@ -65,7 +65,12 @@ state the limitation. Never escalate to fix mode during the review.
    If an applicable skill is unavailable or incomplete, report the gap; never
    count it as a clean pass.
 
-   - `code-review`: always. Review tests and all five quality axes.
+   - `spec-compliance-review`: every pass in both modes, analysis only.
+     Use the same original requirements throughout the loop. Recheck the
+     current diff against each criterion and repository rule, including
+     after fixes and refactors. Keep test gaps separate from behavior gaps.
+   - `code-review-and-quality`: always. Review tests and all five quality
+     axes: correctness, readability, architecture, security and performance.
    - `review-and-refactor`: on every pass with source changes unless the
      user excludes refactoring. Use the personal skill at
      `~\.agents\skills\review-and-refactor\SKILL.md`, not a repository override.
@@ -100,6 +105,14 @@ state the limitation. Never escalate to fix mode during the review.
    Record evidence, severity, confidence and status. Reopen a recurring defect
    even if previously marked fixed. Reject findings contradicted by callers,
    guards or tests. A new manifestation of a different cause is a new finding.
+
+   Preserve criterion IDs and rule citations when merging findings. In both
+   modes summarize requirements, test coverage and standards separately in
+   the final result. No spec means "not assessed", not a compliance pass.
+   If a requested spec is inaccessible, report the review as incomplete.
+   Defer unclear requirements and possible scope creep. Only confirmed
+   mismatches meeting the normal fix criteria qualify for automatic edits;
+   never expand scope or weaken a requirement to make the review pass.
 
    **Read-only exit:** name the target and skills used or skipped. Report
    findings by severity with file/line, confidence,
